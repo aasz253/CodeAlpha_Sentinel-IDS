@@ -23,7 +23,7 @@ daq =
     snaplen = 1518
 }
 
-include 'snort_defaults.lua'
+include '/etc/snort/snort_defaults.lua'
 
 -- Override RULE_PATH AFTER snort_defaults.lua sets it
 RULE_PATH = '/home/codex/Desktop/codealpha cyber sec internship/task2/sentinel-ids/snort/etc'

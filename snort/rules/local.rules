@@ -1,37 +1,35 @@
-# Sentinel IDS - Custom Snort Rules
-# Add your custom detection rules here
+# Sentinel IDS - Snort 3 Compatible Detection Rules
 
-# Detect Nmap scans
-alert tcp any any -> $HOME_NET any (msg:"SCAN Nmap -sS"; flags:S,12; threshold:type both, track by_src, count 5, seconds 60; sid:1000001; rev:1;)
+# --- ICMP Detection ---
+alert icmp $HOME_NET any -> $EXTERNAL_NET any (msg:"SENTINEL: ICMP Echo Request"; icode:0; itype:8; sid:1000001; rev:3;)
+alert icmp $EXTERNAL_NET any -> $HOME_NET any (msg:"SENTINEL: ICMP Echo Reply"; icode:0; itype:0; sid:1000002; rev:3;)
+alert icmp $EXTERNAL_NET any -> $HOME_NET any (msg:"SENTINEL: ICMP Unreachable"; icode:3; itype:3; sid:1000003; rev:3;)
 
-alert icmp any any -> $HOME_NET any (msg:"ICMP PING NMAP"; dsize:0; threshold:type both, track by_src, count 5, seconds 60; sid:1000002; rev:1;)
+# --- Port Scan Detection ---
+alert tcp $EXTERNAL_NET any -> $HOME_NET 22 (msg:"SENTINEL: SSH Connection Attempt"; flags:S; sid:1000010; rev:3;)
+alert tcp $EXTERNAL_NET any -> $HOME_NET 80 (msg:"SENTINEL: HTTP Connection Attempt"; flags:S; sid:1000011; rev:3;)
+alert tcp $EXTERNAL_NET any -> $HOME_NET 443 (msg:"SENTINEL: HTTPS Connection Attempt"; flags:S; sid:1000012; rev:3;)
+alert tcp $EXTERNAL_NET any -> $HOME_NET 3306 (msg:"SENTINEL: MySQL Connection Attempt"; flags:S; sid:1000013; rev:3;)
+alert tcp $EXTERNAL_NET any -> $HOME_NET 5432 (msg:"SENTINEL: PostgreSQL Connection Attempt"; flags:S; sid:1000014; rev:3;)
+alert tcp $EXTERNAL_NET any -> $HOME_NET 21 (msg:"SENTINEL: FTP Connection Attempt"; flags:S; sid:1000015; rev:3;)
+alert tcp $EXTERNAL_NET any -> $HOME_NET 23 (msg:"SENTINEL: Telnet Connection Attempt"; flags:S; sid:1000016; rev:3;)
+alert tcp $EXTERNAL_NET any -> $HOME_NET 3389 (msg:"SENTINEL: RDP Connection Attempt"; flags:S; sid:1000017; rev:3;)
+alert tcp $EXTERNAL_NET any -> $HOME_NET 8080 (msg:"SENTINEL: HTTP Proxy Connection Attempt"; flags:S; sid:1000018; rev:3;)
 
-# Detect brute force SSH
-alert tcp any any -> $HOME_NET 22 (msg:"BRUTE FORCE SSH Login Attempt"; flags:S,12; threshold:type both, track by_src, count 10, seconds 60; sid:1000003; rev:1;)
+# --- Brute Force Detection ---
+alert tcp $EXTERNAL_NET any -> $HOME_NET 22 (msg:"SENTINEL: Potential SSH Brute Force"; flags:S,PA; sid:1000020; rev:3;)
+alert tcp $EXTERNAL_NET any -> $HOME_NET 3389 (msg:"SENTINEL: Potential RDP Brute Force"; flags:S,PA; sid:1000021; rev:3;)
 
-# Detect brute force FTP
-alert tcp any any -> $HOME_NET 21 (msg:"BRUTE FORCE FTP Login Attempt"; flags:S,12; threshold:type both, track by_src, count 10, seconds 60; sid:1000004; rev:1;)
+# --- DNS Activity ---
+alert udp $HOME_NET any -> any 53 (msg:"SENTINEL: DNS Query Outbound"; sid:1000030; rev:3;)
+alert udp any 53 -> $HOME_NET any (msg:"SENTINEL: DNS Response Inbound"; sid:1000031; rev:3;)
 
-# Detect SQL injection attempts
-alert tcp any any -> $HOME_NET 80 (msg:"SQL INJECTION Attempt"; content:"SELECT"; nocase; content:"FROM"; nocase; sid:1000005; rev:1;)
+# --- Suspicious Traffic ---
+alert tcp $EXTERNAL_NET any -> $HOME_NET any (msg:"SENTINEL: XMAS Scan Detected"; flags:FPU; sid:1000041; rev:3;)
+alert tcp $EXTERNAL_NET any -> $HOME_NET any (msg:"SENTINEL: NULL Scan Detected"; flags:0; sid:1000042; rev:3;)
+alert tcp $EXTERNAL_NET any -> $HOME_NET any (msg:"SENTINEL: FIN Scan Detected"; flags:F; sid:1000043; rev:3;)
 
-alert tcp any any -> $HOME_NET 8080 (msg:"SQL INJECTION Attempt on 8080"; content:"SELECT"; nocase; content:"UNION"; nocase; sid:1000006; rev:1;)
-
-# Detect XSS attempts
-alert tcp any any -> $HOME_NET 80 (msg:"XSS Attempt - Script Tag"; content:"<script"; nocase; sid:1000007; rev:1;)
-
-# Detect port 445 exploitation
-alert tcp any any -> $HOME_NET 445 (msg:"EXPLOIT SMB DsRolerUpgradeDownLevelServer"; content:"|FF|SMB"; nocase; sid:1000008; rev:1;)
-
-# Detect telnet brute force
-alert tcp any any -> $HOME_NET 23 (msg:"BRUTE FORCE Telnet"; flags:S,12; threshold:type both, track by_src, count 8, seconds 60; sid:1000009; rev:1;)
-
-# Detect DNS tunneling
-alert udp any any -> any 53 (msg:"DNS Tunneling Suspected"; content:"|01 00|"; offset:2; depth:2; threshold:type both, track by_src, count 50, seconds 60; sid:1000010; rev:1;)
-
-# Detect reverse shell
-alert tcp any any -> $HOME_NET any (msg:"REVERSE SHELL Detected"; content:"/bin/sh"; sid:1000011; rev:1;)
-alert tcp any any -> $HOME_NET any (msg:"REVERSE SHELL Detected"; content:"/bin/bash"; sid:1000012; rev:1;)
-
-# Detect C2 beacons
-alert tcp $EXTERNAL_NET any -> $HOME_NET any (msg:"MALWARE Possible C2 Beacon"; content:"POST"; http_method; threshold:type both, track by_src, count 5, seconds 30; sid:1000013; rev:1;)
+# --- Web Attack Detection ---
+alert tcp $EXTERNAL_NET any -> $HOME_NET 80 (msg:"SENTINEL: SQL Injection Attempt"; content:"SELECT"; sid:1000050; rev:3;)
+alert tcp $EXTERNAL_NET any -> $HOME_NET 80 (msg:"SENTINEL: XSS Script Tag Detected"; content:"<script"; sid:1000051; rev:3;)
+alert tcp $EXTERNAL_NET any -> $HOME_NET 80 (msg:"SENTINEL: Directory Traversal Attempt"; content:"../"; sid:1000052; rev:3;)

@@ -36,12 +36,16 @@ def _register_blueprints(app: Flask) -> None:
     from app.routes.api import api_bp
     from app.routes.logs import logs_bp
     from app.routes.settings import settings_bp
+    from app.routes.firewall import firewall_bp
+    from app.routes.reports import reports_bp
 
     app.register_blueprint(auth_bp)
     app.register_blueprint(dashboard_bp)
     app.register_blueprint(api_bp, url_prefix="/api")
     app.register_blueprint(logs_bp)
     app.register_blueprint(settings_bp)
+    app.register_blueprint(firewall_bp)
+    app.register_blueprint(reports_bp)
 
 
 def _register_error_handlers(app: Flask) -> None:

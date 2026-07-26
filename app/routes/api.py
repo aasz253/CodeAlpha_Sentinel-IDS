@@ -56,6 +56,16 @@ def _alert_to_dict(alert: Alert) -> dict:
         "raw_log": alert.raw_log,
         "action": alert.action,
         "acknowledged": alert.acknowledged,
+        "blocked": getattr(alert, "blocked", False),
+        "mitre_technique_id": getattr(alert, "mitre_technique_id", None),
+        "mitre_technique_name": getattr(alert, "mitre_technique_name", None),
+        "mitre_tactic": getattr(alert, "mitre_tactic", None),
+        "source_country": getattr(alert, "source_country", None),
+        "source_country_code": getattr(alert, "source_country_code", None),
+        "source_city": getattr(alert, "source_city", None),
+        "source_latitude": getattr(alert, "source_latitude", None),
+        "source_longitude": getattr(alert, "source_longitude", None),
+        "source_isp": getattr(alert, "source_isp", None),
     }
 
 
@@ -362,3 +372,100 @@ def get_daily_trend():
         trend.append({"date": day.strftime("%Y-%m-%d"), "count": cnt})
     trend.reverse()
     return jsonify({"trend": trend})
+
+
+# ---------------------------------------------------------------------------
+# GeoIP
+# ---------------------------------------------------------------------------
+
+@api_bp.route("/geo/<ip>")
+@login_required
+def get_geo(ip):
+    """Lookup geographic info for a single IP."""
+    from app.modules.geoip import lookup_ip
+    return jsonify(lookup_ip(ip))
+
+
+@api_bp.route("/geo-map")
+@login_required
+def get_geo_map():
+    """
+    Return all unique attacker IPs with their geo coordinates.
+    Used to render the world map visualization.
+    """
+    rows = (
+        db.session.query(
+            Alert.source_ip,
+            func.count(Alert.id).label("count"),
+            func.max(Alert.severity).label("max_severity"),
+            Alert.source_country,
+            Alert.source_country_code,
+            Alert.source_city,
+            Alert.source_latitude,
+            Alert.source_longitude,
+            Alert.source_isp,
+        )
+        .filter(
+            Alert.source_ip.isnot(None),
+            Alert.source_latitude.isnot(None),
+            Alert.source_latitude != 0.0,
+        )
+        .group_by(Alert.source_ip)
+        .order_by(desc("count"))
+        .limit(100)
+        .all()
+    )
+
+    markers = []
+    for r in rows:
+        markers.append({
+            "ip": r.source_ip,
+            "count": r.count,
+            "max_severity": r.max_severity,
+            "country": r.source_country,
+            "country_code": r.source_country_code,
+            "city": r.source_city,
+            "lat": r.source_latitude,
+            "lon": r.source_longitude,
+            "isp": r.source_isp,
+        })
+
+    return jsonify({"markers": markers})
+
+
+# ---------------------------------------------------------------------------
+# MITRE ATT&CK
+# ---------------------------------------------------------------------------
+
+@api_bp.route("/mitre-summary")
+@login_required
+def get_mitre_summary():
+    """Return MITRE ATT&CK technique distribution across all alerts."""
+    rows = (
+        db.session.query(
+            Alert.mitre_technique_id,
+            Alert.mitre_technique_name,
+            Alert.mitre_tactic,
+            func.count(Alert.id).label("count"),
+        )
+        .filter(Alert.mitre_technique_id.isnot(None))
+        .group_by(
+            Alert.mitre_technique_id,
+            Alert.mitre_technique_name,
+            Alert.mitre_tactic,
+        )
+        .order_by(desc("count"))
+        .all()
+    )
+
+    return jsonify({
+        "techniques": [
+            {
+                "technique_id": r.mitre_technique_id,
+                "technique_name": r.mitre_technique_name,
+                "tactic": r.mitre_tactic,
+                "count": r.count,
+            }
+            for r in rows
+        ]
+    })

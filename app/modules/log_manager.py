@@ -25,6 +25,8 @@ from app import db, socketio
 from app.models import Alert
 from app.modules.snort_parser import parse_snort_line
 from app.modules.notifications import notify_all
+from app.modules.mitre import map_to_mitre
+from app.modules.geoip import lookup_ip
 
 logger = logging.getLogger(__name__)
 
@@ -54,12 +56,22 @@ def process_alert(alert_data: dict) -> Alert | None:
         if existing:
             return None
 
+        # MITRE ATT&CK enrichment
+        mitre = map_to_mitre(
+            alert_data.get("category"),
+            alert_data.get("message"),
+        )
+
+        # GeoIP enrichment
+        source_ip = alert_data.get("source_ip")
+        geo = lookup_ip(source_ip) if source_ip else {}
+
         alert = Alert(
             timestamp=alert_data.get("timestamp", datetime.utcnow()),
             sid=alert_data.get("sid", ""),
             severity=alert_data.get("severity", 0),
             severity_label=alert_data.get("severity_label", "info"),
-            source_ip=alert_data.get("source_ip"),
+            source_ip=source_ip,
             dest_ip=alert_data.get("dest_ip"),
             source_port=alert_data.get("source_port"),
             dest_port=alert_data.get("dest_port"),
@@ -68,6 +80,15 @@ def process_alert(alert_data: dict) -> Alert | None:
             message=alert_data.get("message", ""),
             raw_log=alert_data.get("raw_log", ""),
             action=alert_data.get("action", "alert"),
+            mitre_technique_id=mitre.get("technique_id"),
+            mitre_technique_name=mitre.get("technique_name"),
+            mitre_tactic=mitre.get("tactic"),
+            source_country=geo.get("country"),
+            source_country_code=geo.get("country_code"),
+            source_city=geo.get("city"),
+            source_latitude=geo.get("latitude"),
+            source_longitude=geo.get("longitude"),
+            source_isp=geo.get("isp"),
         )
         db.session.add(alert)
         db.session.commit()

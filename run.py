@@ -11,6 +11,13 @@ For production use ``gunicorn -c gunicorn.conf.py run:app`` instead.
 
 import os
 import logging
+from dotenv import load_dotenv
+
+# ---------------------------------------------------------------------------
+# Load environment variables from .env file
+# ---------------------------------------------------------------------------
+
+load_dotenv()
 
 # ---------------------------------------------------------------------------
 # Logging configuration

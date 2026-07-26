@@ -106,6 +106,7 @@
                                 <th>Severity</th>
                                 <th>Category</th>
                                 <th>Source IP</th>
+                                <th>MITRE</th>
                                 <th>Time</th>
                             </tr>
                         </thead>
@@ -127,6 +128,40 @@
         </div>
     </div>
 </div>
+
+<div class="row g-3 mt-3">
+    <div class="col-xl-6">
+        <div class="card content-card">
+            <div class="card-header">
+                <h5 class="mb-0"><i class="bi bi-crosshair me-2 text-info"></i>MITRE ATT&CK Tactics</h5>
+            </div>
+            <div class="card-body">
+                <canvas id="mitreChart" height="150"></canvas>
+            </div>
+        </div>
+    </div>
+    <div class="col-xl-6">
+        <div class="card content-card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h5 class="mb-0"><i class="bi bi-globe me-2 text-success"></i>Attacker Geo Map</h5>
+                <div>
+                    <button class="btn btn-sm btn-outline-danger me-1" onclick="generateReport()">
+                        <i class="bi bi-file-earmark-pdf me-1"></i>PDF Report
+                    </button>
+                    <button class="btn btn-sm btn-outline-info" onclick="startCapture()">
+                        <i class="bi bi-record-circle me-1"></i>Capture PCAP
+                    </button>
+                </div>
+            </div>
+            <div class="card-body">
+                <div id="geo-map" style="height:250px;background:#16213e;border-radius:8px;position:relative;overflow:hidden">
+                    <canvas id="geoCanvas" width="600" height="250"></canvas>
+                </div>
+                <div id="geo-stats" class="mt-2 text-secondary" style="font-size:0.85rem"></div>
+            </div>
+        </div>
+    </div>
+</div>
 {% endblock %}
 
 {% block scripts %}
@@ -134,10 +169,12 @@
 document.addEventListener('DOMContentLoaded', function() {
     loadDashboardStats();
     loadRecentAlerts();
+    loadMitreSummary();
+    loadGeoMap();
     setInterval(loadDashboardStats, 15000);
 });
 
-let hourlyChart, severityChart, categoryChart, dailyChart, attackerChart;
+let hourlyChart, severityChart, categoryChart, dailyChart, attackerChart, mitreChart;
 
 function loadDashboardStats() {
     fetch('/api/stats')
@@ -177,10 +214,125 @@ function loadRecentAlerts() {
                     <td><span class="severity-badge severity-${a.severity_label}">${a.severity_label}</span></td>
                     <td>${a.category || 'Other'}</td>
                     <td><code>${a.source_ip || 'Unknown'}</code></td>
+                    <td><code style="color:#17a2b8;font-size:0.75rem">${a.mitre_technique_id || 'T0000'}</code></td>
                     <td class="text-secondary">${formatTime(a.timestamp)}</td>
                 </tr>
             `).join('');
         });
+}
+
+function loadMitreSummary() {
+    fetch('/api/mitre-summary')
+        .then(r => r.json())
+        .then(data => {
+            if (!data.techniques || data.techniques.length === 0) return;
+            const ctx = document.getElementById('mitreChart').getContext('2d');
+            if (mitreChart) mitreChart.destroy();
+            const tactics = {};
+            data.techniques.forEach(t => {
+                tactics[t.tactic] = (tactics[t.tactic] || 0) + t.count;
+            });
+            const labels = Object.keys(tactics);
+            const values = Object.values(tactics);
+            const colors = ['#e94560','#fd7e14','#ffc107','#28a745','#17a2b8','#6f42c1','#20c997','#dc3545'];
+            mitreChart = new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels: labels,
+                    datasets: [{ data: values, backgroundColor: colors.slice(0, labels.length), borderWidth: 0 }]
+                },
+                options: {
+                    responsive: true,
+                    plugins: { legend: { position: 'right', labels: { color: '#aaa', padding: 10, usePointStyle: true, font: { size: 11 } } } }
+                }
+            });
+        });
+}
+
+function loadGeoMap() {
+    fetch('/api/geo-map')
+        .then(r => r.json())
+        .then(data => {
+            if (!data.markers || data.markers.length === 0) {
+                document.getElementById('geo-stats').textContent = 'No geo data yet';
+                return;
+            }
+            const canvas = document.getElementById('geoCanvas');
+            const ctx = canvas.getContext('2d');
+            const w = canvas.width = canvas.parentElement.offsetWidth;
+            const h = 250;
+            canvas.height = h;
+
+            ctx.fillStyle = '#16213e';
+            ctx.fillRect(0, 0, w, h);
+
+            // Draw simplified world map outline
+            ctx.strokeStyle = '#0f3460';
+            ctx.lineWidth = 0.5;
+            ctx.fillStyle = '#1a1a3e';
+            ctx.beginPath();
+            ctx.ellipse(w/2, h/2, w*0.45, h*0.4, 0, 0, Math.PI*2);
+            ctx.fill();
+            ctx.stroke();
+
+            // Plot markers
+            const sevColors = {4:'#dc3545',3:'#fd7e14',2:'#ffc107',1:'#28a745',0:'#17a2b8'};
+            const countries = new Set();
+            data.markers.forEach(m => {
+                countries.add(m.country);
+                const x = ((m.lon + 180) / 360) * w;
+                const y = ((90 - m.lat) / 180) * h;
+                const r = Math.min(3 + m.count * 0.5, 12);
+
+                ctx.beginPath();
+                ctx.arc(x, y, r, 0, Math.PI * 2);
+                ctx.fillStyle = sevColors[m.max_severity] || '#e94560';
+                ctx.globalAlpha = 0.7;
+                ctx.fill();
+                ctx.globalAlpha = 1;
+                ctx.strokeStyle = '#fff';
+                ctx.lineWidth = 1;
+                ctx.stroke();
+
+                ctx.fillStyle = '#fff';
+                ctx.font = '9px monospace';
+                ctx.textAlign = 'center';
+                ctx.fillText(m.ip, x, y - r - 3);
+            });
+
+            document.getElementById('geo-stats').textContent =
+                `${data.markers.length} unique attackers from ${countries.size} countries`;
+        });
+}
+
+function generateReport() {
+    fetch('/api/reports/generate', { method: 'POST' })
+        .then(r => r.json())
+        .then(data => {
+            if (data.success) {
+                window.open('/api/reports/download/' + data.filename, '_blank');
+            } else {
+                alert('Failed to generate report');
+            }
+        });
+}
+
+function startCapture() {
+    const ip = prompt('Enter IP to capture (leave blank for all traffic):');
+    const duration = prompt('Capture duration (seconds):', '30');
+    fetch('/api/pcap/capture', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ip: ip || null, duration: parseInt(duration) || 30 })
+    })
+    .then(r => r.json())
+    .then(data => {
+        if (data.success) {
+            window.open('/api/pcap/download/' + data.file, '_blank');
+        } else {
+            alert('Capture failed: ' + (data.message || 'Unknown error'));
+        }
+    });
 }
 
 function renderHourlyChart(data) {

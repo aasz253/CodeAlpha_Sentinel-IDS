@@ -92,6 +92,20 @@ class Alert(db.Model):
     raw_log = db.Column(db.Text, nullable=True)
     action = db.Column(db.String(20), default="alert")
     acknowledged = db.Column(db.Boolean, default=False, index=False)
+    blocked = db.Column(db.Boolean, default=False)
+
+    # MITRE ATT&CK enrichment
+    mitre_technique_id = db.Column(db.String(20), nullable=True)
+    mitre_technique_name = db.Column(db.String(100), nullable=True)
+    mitre_tactic = db.Column(db.String(50), nullable=True)
+
+    # GeoIP enrichment
+    source_country = db.Column(db.String(100), nullable=True)
+    source_country_code = db.Column(db.String(5), nullable=True)
+    source_city = db.Column(db.String(100), nullable=True)
+    source_latitude = db.Column(db.Float, nullable=True)
+    source_longitude = db.Column(db.Float, nullable=True)
+    source_isp = db.Column(db.String(200), nullable=True)
 
     def to_dict(self) -> dict:
         """Serialize to a dictionary suitable for JSON responses.
@@ -116,6 +130,16 @@ class Alert(db.Model):
             "raw_log": self.raw_log,
             "action": self.action,
             "acknowledged": self.acknowledged,
+            "blocked": self.blocked,
+            "mitre_technique_id": self.mitre_technique_id,
+            "mitre_technique_name": self.mitre_technique_name,
+            "mitre_tactic": self.mitre_tactic,
+            "source_country": self.source_country,
+            "source_country_code": self.source_country_code,
+            "source_city": self.source_city,
+            "source_latitude": self.source_latitude,
+            "source_longitude": self.source_longitude,
+            "source_isp": self.source_isp,
         }
 
 

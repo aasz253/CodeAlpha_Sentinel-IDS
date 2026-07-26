@@ -27,7 +27,7 @@ class Config:
 
     # --- Snort Integration ---
     SNOORT_LOG_PATH: str = os.environ.get(
-        "SNOORT_LOG_PATH", "/var/log/snort/alerts"
+        "SNOORT_LOG_PATH", "/var/log/snort/alert_fast.txt"
     )
     LOG_POLL_INTERVAL: int = int(os.environ.get("LOG_POLL_INTERVAL", "5"))
 

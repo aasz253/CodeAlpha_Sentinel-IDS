@@ -37,14 +37,15 @@ echo "[*] Snort PID: $SNORT_PID"
 # Wait for alert file to be created
 echo "[*] Waiting for alert log..."
 for i in $(seq 1 30); do
-    if [ -f "$SNORT_LOG_DIR/alerts" ]; then
-        echo "[*] Alert log ready at $SNORT_LOG_DIR/alerts"
+    if [ -f "$SNORT_LOG_DIR/alert_fast.txt" ]; then
+        echo "[*] Alert log ready at $SNORT_LOG_DIR/alert_fast.txt"
+        sudo chmod 644 "$SNORT_LOG_DIR/alert_fast.txt"
         break
     fi
     sleep 1
 done
 
-if [ ! -f "$SNORT_LOG_DIR/alerts" ]; then
+if [ ! -f "$SNORT_LOG_DIR/alert_fast.txt" ]; then
     echo "[!] Warning: Alert file not yet created. Snort may need more time."
 fi
 
@@ -65,7 +66,7 @@ if [ -d "$SCRIPT_DIR/venv" ]; then
 fi
 
 # Set Snort log path
-export SNOORT_LOG_PATH="$SNORT_LOG_DIR/alerts"
+export SNOORT_LOG_PATH="$SNORT_LOG_DIR/alert_fast.txt"
 
 echo ""
 echo "==================================="
@@ -78,7 +79,11 @@ echo ""
 echo "Press Ctrl+C to stop both Snort and Sentinel"
 echo ""
 
-# Trap Ctrl+C to kill Snort on exit
-trap "echo ''; echo '[*] Stopping Snort...'; sudo kill $SNORT_PID 2>/dev/null; echo '[*] Done.'; exit 0" INT TERM
+# Background: keep alert file readable
+(sudo chmod 644 "$SNORT_LOG_DIR/alert_fast.txt" 2>/dev/null; while true; do sleep 10; sudo chmod 644 "$SNORT_LOG_DIR/alert_fast.txt" 2>/dev/null; done) &
+CHMOD_PID=$!
+
+# Trap Ctrl+C to kill Snort and chmod on exit
+trap "echo ''; echo '[*] Stopping Snort...'; sudo kill $SNORT_PID 2>/dev/null; sudo kill $CHMOD_PID 2>/dev/null; echo '[*] Done.'; exit 0" INT TERM
 
 $PYTHON_CMD "$SCRIPT_DIR/run.py"
