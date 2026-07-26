@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Sentinel IDS{% endblock %}</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css" rel="stylesheet">
+    <link href="{{ url_for('static', filename='css/style.css') }}" rel="stylesheet">
+    {% block head %}{% endblock %}
+</head>
+<body>
+    <div class="d-flex">
+        <nav class="sidebar" id="sidebar">
+            <div class="sidebar-header">
+                <div class="logo-container">
+                    <i class="bi bi-shield-lock-fill logo-icon"></i>
+                    <span class="logo-text">SENTINEL</span>
+                </div>
+                <span class="sidebar-subtitle">IDS Dashboard</span>
+            </div>
+
+            <ul class="sidebar-nav">
+                <li class="nav-item">
+                    <a href="{{ url_for('dashboard.index') }}" class="nav-link {% if request.endpoint == 'dashboard.index' %}active{% endif %}">
+                        <i class="bi bi-speedometer2"></i><span>Dashboard</span>
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a href="{{ url_for('dashboard.alerts') }}" class="nav-link {% if request.endpoint == 'dashboard.alerts' %}active{% endif %}">
+                        <i class="bi bi-exclamation-triangle-fill"></i><span>Live Alerts</span>
+                        <span class="badge bg-danger ms-auto" id="alert-badge">0</span>
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a href="{{ url_for('dashboard.timeline') }}" class="nav-link {% if request.endpoint == 'dashboard.timeline' %}active{% endif %}">
+                        <i class="bi bi-clock-history"></i><span>Timeline</span>
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a href="{{ url_for('dashboard.top_attackers') }}" class="nav-link {% if request.endpoint == 'dashboard.top_attackers' %}active{% endif %}">
+                        <i class="bi bi-person-x-fill"></i><span>Top Attackers</span>
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a href="{{ url_for('logs.logs') }}" class="nav-link {% if request.endpoint == 'logs.logs' %}active{% endif %}">
+                        <i class="bi bi-file-earmark-text"></i><span>Logs</span>
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a href="{{ url_for('dashboard.settings') }}" class="nav-link {% if request.endpoint == 'dashboard.settings' or request.endpoint == 'settings.settings_page' %}active{% endif %}">
+                        <i class="bi bi-gear-fill"></i><span>Settings</span>
+                    </a>
+                </li>
+            </ul>
+
+            <div class="sidebar-footer">
+                <div class="user-info">
+                    <i class="bi bi-person-circle"></i>
+                    <span>{{ current_user.username }}</span>
+                </div>
+                <a href="{{ url_for('auth.logout') }}" class="btn-logout">
+                    <i class="bi bi-box-arrow-right"></i>
+                </a>
+            </div>
+        </nav>
+
+        <main class="main-content">
+            <nav class="top-navbar">
+                <button class="btn btn-link sidebar-toggle" onclick="toggleSidebar()">
+                    <i class="bi bi-list fs-4"></i>
+                </button>
+
+                <div class="d-flex align-items-center gap-3">
+                    <div class="connection-status" id="timezone-status" title="Your local timezone">
+                        <i class="bi bi-geo-alt"></i>
+                        <span id="timezone-display" class="small">UTC</span>
+                    </div>
+                    <div class="connection-status" id="connection-status">
+                        <span class="status-dot bg-success"></span>
+                        <span>Connected</span>
+                    </div>
+                    <button class="btn btn-sm btn-outline-secondary" onclick="toggleTheme()">
+                        <i class="bi bi-moon-stars-fill" id="theme-icon"></i>
+                    </button>
+                </div>
+            </nav>
+
+            <div class="content-wrapper">
+                {% with messages = get_flashed_messages(with_categories=true) %}
+                    {% if messages %}
+                        {% for category, message in messages %}
+                            <div class="alert alert-{{ category }} alert-dismissible fade show" role="alert">
+                                {{ message }}
+                                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                            </div>
+                        {% endfor %}
+                    {% endif %}
+                {% endwith %}
+
+                {% block content %}{% endblock %}
+            </div>
+        </main>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.2/socket.io.min.js"></script>
+    <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+    {% block scripts %}{% endblock %}
+</body>
+</html>

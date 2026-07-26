@@ -1,0 +1,58 @@
+version: '3.8'
+
+services:
+  sentinel:
+    build: .
+    container_name: sentinel-ids
+    ports:
+      - "5000:5000"
+    volumes:
+      - ./data:/app/instance
+      - ./logs:/var/log/snort
+      - ./snort:/etc/snort
+    environment:
+      - SECRET_KEY=${SECRET_KEY:-change-this-in-production}
+      - DATABASE_URL=sqlite:///instance/sentinel.db
+      - SNOORT_LOG_PATH=/var/log/snort/alert.log
+      - LOG_POLL_INTERVAL=5
+      - SMTP_SERVER=${SMTP_SERVER:-smtp.gmail.com}
+      - SMTP_PORT=${SMTP_PORT:-587}
+      - SMTP_USERNAME=${SMTP_USERNAME:-}
+      - SMTP_PASSWORD=${SMTP_PASSWORD:-}
+      - ALERT_EMAIL_RECIPIENT=${ALERT_EMAIL_RECIPIENT:-}
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN:-}
+      - TELEGRAM_CHAT_ID=${TELEGRAM_CHAT_ID:-}
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/health')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    networks:
+      - sentinel-net
+
+  snort:
+    image: dtagdevsec/snort:latest
+    container_name: sentinel-snort
+    network_mode: host
+    volumes:
+      - ./snort/snort.conf:/etc/snort/snort.conf
+      - ./snort/rules:/etc/snort/rules
+      - ./logs:/var/log/snort
+    privileged: true
+    command: >
+      snort -A fast -q -u snort -g snort
+      -c /etc/snort/snort.conf
+      -i eth0
+      -l /var/log/snort
+      -K ascii
+    restart: unless-stopped
+    depends_on:
+      sentinel:
+        condition: service_healthy
+    networks:
+      - sentinel-net
+
+networks:
+  sentinel-net:
+    driver: bridge

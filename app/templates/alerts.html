@@ -1,0 +1,184 @@
+{% extends "base.html" %}
+{% block title %}Live Alerts - Sentinel IDS{% endblock %}
+{% block content %}
+<div class="page-header d-flex justify-content-between align-items-center">
+    <div>
+        <h2><i class="bi bi-exclamation-triangle-fill me-2 text-warning"></i>Live Alerts</h2>
+        <span class="text-secondary">Real-time intrusion detection alerts</span>
+    </div>
+    <div class="d-flex gap-2">
+        <button class="btn btn-sm btn-outline-success" onclick="acknowledgeAll()">
+            <i class="bi bi-check-all me-1"></i>Acknowledge All
+        </button>
+        <button class="btn btn-sm btn-outline-info" id="autoScrollBtn" onclick="toggleAutoScroll()">
+            <i class="bi bi-arrow-down-circle me-1"></i>Auto-scroll: ON
+        </button>
+    </div>
+</div>
+
+<div class="row g-3 mb-3">
+    <div class="col-md-3">
+        <select class="form-select form-select-sm bg-dark text-light border-secondary" id="filter-severity" onchange="loadAlerts()">
+            <option value="">All Severities</option>
+            <option value="critical">Critical</option>
+            <option value="high">High</option>
+            <option value="medium">Medium</option>
+            <option value="low">Low</option>
+            <option value="info">Info</option>
+        </select>
+    </div>
+    <div class="col-md-3">
+        <select class="form-select form-select-sm bg-dark text-light border-secondary" id="filter-category" onchange="loadAlerts()">
+            <option value="">All Categories</option>
+        </select>
+    </div>
+    <div class="col-md-4">
+        <input type="text" class="form-control form-control-sm bg-dark text-light border-secondary" id="search-input" placeholder="Search alerts..." oninput="debounceSearch()">
+    </div>
+    <div class="col-md-2">
+        <button class="btn btn-sm btn-danger w-100" onclick="loadAlerts()">
+            <i class="bi bi-arrow-clockwise me-1"></i>Refresh
+        </button>
+    </div>
+</div>
+
+<div class="card content-card">
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-dark table-hover mb-0">
+                <thead>
+                    <tr>
+                        <th style="width:40px"></th>
+                        <th>Time</th>
+                        <th>Severity</th>
+                        <th>SID</th>
+                        <th>Source IP</th>
+                        <th>Dest IP</th>
+                        <th>Category</th>
+                        <th>Message</th>
+                        <th style="width:80px">Actions</th>
+                    </tr>
+                </thead>
+                <tbody id="alerts-table">
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div class="d-flex justify-content-between align-items-center mt-3">
+    <span class="text-secondary" id="page-info">Loading...</span>
+    <nav>
+        <ul class="pagination pagination-sm mb-0" id="pagination"></ul>
+    </nav>
+</div>
+
+<div class="modal fade" id="alertDetailModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content bg-dark">
+            <div class="modal-header border-secondary">
+                <h5 class="modal-title"><i class="bi bi-info-circle me-2"></i>Alert Details</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body" id="alert-detail-body"></div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let currentPage = 1;
+let autoScroll = true;
+let searchTimeout;
+
+document.addEventListener('DOMContentLoaded', loadAlerts);
+
+function loadAlerts(page) {
+    currentPage = page || currentPage;
+    const severity = document.getElementById('filter-severity').value;
+    const category = document.getElementById('filter-category').value;
+    const search = document.getElementById('search-input').value;
+
+    let url = `/api/alerts?page=${currentPage}&per_page=25`;
+    if (severity) url += `&severity=${severity}`;
+    if (category) url += `&category=${category}`;
+    if (search) url += `&search=${encodeURIComponent(search)}`;
+
+    fetch(url).then(r => r.json()).then(data => {
+        const tbody = document.getElementById('alerts-table');
+        tbody.innerHTML = data.alerts.map(a => `
+            <tr class="${a.acknowledged ? 'opacity-50' : ''} alert-row-${a.severity_label}">
+                <td><span class="severity-dot severity-dot-${a.severity_label}"></span></td>
+                <td class="text-nowrap">${formatTime(a.timestamp)}</td>
+                <td><span class="severity-badge severity-${a.severity_label}">${a.severity_label}</span></td>
+                <td><code class="small">${a.sid || 'N/A'}</code></td>
+                <td><code>${a.source_ip || '-'}</code></td>
+                <td><code>${a.dest_ip || '-'}</code></td>
+                <td>${a.category || 'Other'}</td>
+                <td class="text-truncate" style="max-width:250px" title="${escapeHtml(a.message || '')}">${escapeHtml(a.message || '')}</td>
+                <td>
+                    <button class="btn btn-sm btn-outline-info me-1" onclick="showDetail(${a.id})"><i class="bi bi-eye"></i></button>
+                    ${!a.acknowledged ? `<button class="btn btn-sm btn-outline-success" onclick="ackAlert(${a.id})"><i class="bi bi-check"></i></button>` : ''}
+                </td>
+            </tr>
+        `).join('');
+
+        document.getElementById('page-info').textContent = `Showing ${(data.current_page-1)*data.per_page+1}-${Math.min(data.current_page*data.per_page, data.total)} of ${data.total} alerts`;
+        renderPagination(data.pages, data.current_page);
+    });
+}
+
+function renderPagination(pages, current) {
+    const ul = document.getElementById('pagination');
+    let html = '';
+    for (let i = 1; i <= pages && i <= 10; i++) {
+        html += `<li class="page-item ${i===current?'active':''}"><a class="page-link bg-dark border-secondary" href="#" onclick="loadAlerts(${i});return false;">${i}</a></li>`;
+    }
+    ul.innerHTML = html;
+}
+
+function showDetail(id) {
+    fetch(`/api/alerts/${id}`).then(r => r.json()).then(a => {
+        document.getElementById('alert-detail-body').innerHTML = `
+            <div class="row g-3">
+                <div class="col-md-6"><strong>Timestamp:</strong> ${formatTimeFull(a.timestamp)}</div>
+                <div class="col-md-6"><strong>Severity:</strong> <span class="severity-badge severity-${a.severity_label}">${a.severity_label.toUpperCase()}</span></div>
+                <div class="col-md-6"><strong>SID:</strong> <code>${a.sid}</code></div>
+                <div class="col-md-6"><strong>Category:</strong> ${a.category}</div>
+                <div class="col-md-6"><strong>Source:</strong> <code>${a.source_ip || 'Unknown'}:${a.source_port || ''}</code></div>
+                <div class="col-md-6"><strong>Destination:</strong> <code>${a.dest_ip || 'Unknown'}:${a.dest_port || ''}</code></div>
+                <div class="col-md-6"><strong>Protocol:</strong> ${a.protocol || 'N/A'}</div>
+                <div class="col-md-6"><strong>Action:</strong> ${a.action}</div>
+                <div class="col-12"><strong>Message:</strong><br>${escapeHtml(a.message || '')}</div>
+                <div class="col-12"><strong>Raw Log:</strong><br><pre class="bg-black p-3 rounded text-light small">${escapeHtml(a.raw_log || '')}</pre></div>
+            </div>
+        `;
+        new bootstrap.Modal(document.getElementById('alertDetailModal')).show();
+    });
+}
+
+function ackAlert(id) {
+    fetch(`/api/alerts/${id}/acknowledge`, {method:'POST'}).then(() => loadAlerts());
+}
+
+function ackAlertsAll() {
+    fetch('/api/alerts/acknowledge-all', {method:'POST'}).then(() => loadAlerts());
+}
+
+function toggleAutoScroll() {
+    autoScroll = !autoScroll;
+    document.getElementById('autoScrollBtn').textContent = `Auto-scroll: ${autoScroll ? 'ON' : 'OFF'}`;
+}
+
+function debounceSearch() {
+    clearTimeout(searchTimeout);
+    searchTimeout = setTimeout(() => loadAlerts(1), 300);
+}
+
+const socket = io();
+socket.on('new_alert', function(data) {
+    loadAlerts(1);
+});
+</script>
+{% endblock %}

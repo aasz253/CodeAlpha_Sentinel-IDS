@@ -1,0 +1,37 @@
+# Sentinel IDS - Custom Snort Rules
+# Add your custom detection rules here
+
+# Detect Nmap scans
+alert tcp any any -> $HOME_NET any (msg:"SCAN Nmap -sS"; flags:S,12; threshold:type both, track by_src, count 5, seconds 60; sid:1000001; rev:1;)
+
+alert icmp any any -> $HOME_NET any (msg:"ICMP PING NMAP"; dsize:0; threshold:type both, track by_src, count 5, seconds 60; sid:1000002; rev:1;)
+
+# Detect brute force SSH
+alert tcp any any -> $HOME_NET 22 (msg:"BRUTE FORCE SSH Login Attempt"; flags:S,12; threshold:type both, track by_src, count 10, seconds 60; sid:1000003; rev:1;)
+
+# Detect brute force FTP
+alert tcp any any -> $HOME_NET 21 (msg:"BRUTE FORCE FTP Login Attempt"; flags:S,12; threshold:type both, track by_src, count 10, seconds 60; sid:1000004; rev:1;)
+
+# Detect SQL injection attempts
+alert tcp any any -> $HOME_NET 80 (msg:"SQL INJECTION Attempt"; content:"SELECT"; nocase; content:"FROM"; nocase; sid:1000005; rev:1;)
+
+alert tcp any any -> $HOME_NET 8080 (msg:"SQL INJECTION Attempt on 8080"; content:"SELECT"; nocase; content:"UNION"; nocase; sid:1000006; rev:1;)
+
+# Detect XSS attempts
+alert tcp any any -> $HOME_NET 80 (msg:"XSS Attempt - Script Tag"; content:"<script"; nocase; sid:1000007; rev:1;)
+
+# Detect port 445 exploitation
+alert tcp any any -> $HOME_NET 445 (msg:"EXPLOIT SMB DsRolerUpgradeDownLevelServer"; content:"|FF|SMB"; nocase; sid:1000008; rev:1;)
+
+# Detect telnet brute force
+alert tcp any any -> $HOME_NET 23 (msg:"BRUTE FORCE Telnet"; flags:S,12; threshold:type both, track by_src, count 8, seconds 60; sid:1000009; rev:1;)
+
+# Detect DNS tunneling
+alert udp any any -> any 53 (msg:"DNS Tunneling Suspected"; content:"|01 00|"; offset:2; depth:2; threshold:type both, track by_src, count 50, seconds 60; sid:1000010; rev:1;)
+
+# Detect reverse shell
+alert tcp any any -> $HOME_NET any (msg:"REVERSE SHELL Detected"; content:"/bin/sh"; sid:1000011; rev:1;)
+alert tcp any any -> $HOME_NET any (msg:"REVERSE SHELL Detected"; content:"/bin/bash"; sid:1000012; rev:1;)
+
+# Detect C2 beacons
+alert tcp $EXTERNAL_NET any -> $HOME_NET any (msg:"MALWARE Possible C2 Beacon"; content:"POST"; http_method; threshold:type both, track by_src, count 5, seconds 30; sid:1000013; rev:1;)

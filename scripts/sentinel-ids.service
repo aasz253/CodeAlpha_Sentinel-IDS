@@ -1,0 +1,18 @@
+[Unit]
+Description=Sentinel IDS - Network Intrusion Detection Dashboard
+After=network.target
+
+[Service]
+Type=simple
+User=codex
+Group=codex
+WorkingDirectory=/opt/sentinel-ids
+Environment=PATH=/opt/sentinel-ids/venv/bin:/usr/bin
+ExecStart=/opt/sentinel-ids/venv/bin/gunicorn -c gunicorn.conf.py run:app
+Restart=always
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

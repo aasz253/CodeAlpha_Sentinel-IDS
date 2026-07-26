@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% block title %}Top Attackers - Sentinel IDS{% endblock %}
+{% block content %}
+<div class="page-header">
+    <h2><i class="bi bi-person-x-fill me-2 text-danger"></i>Top Attackers</h2>
+    <span class="text-secondary">Most active attacking IP addresses</span>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-xl-8">
+        <div class="card content-card">
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-dark table-hover mb-0">
+                        <thead>
+                            <tr>
+                                <th>#</th>
+                                <th>IP Address</th>
+                                <th>Total Attacks</th>
+                                <th>Max Severity</th>
+                                <th>Last Seen</th>
+                                <th>Threat Level</th>
+                            </tr>
+                        </thead>
+                        <tbody id="attackers-table"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-xl-4">
+        <div class="card content-card h-100">
+            <div class="card-header"><h5 class="mb-0"><i class="bi bi-graph-up me-2"></i>Attack Distribution</h5></div>
+            <div class="card-body">
+                <canvas id="attackerPie" height="300"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let attackerPieChart;
+document.addEventListener('DOMContentLoaded', loadAttackers);
+
+function loadAttackers() {
+    fetch('/api/attackers?limit=20').then(r => r.json()).then(data => {
+        const tbody = document.getElementById('attackers-table');
+        tbody.innerHTML = data.attackers.map((a, i) => {
+            const threat = getThreatLevel(a.max_severity);
+            return `
+                <tr>
+                    <td class="text-secondary">${i+1}</td>
+                    <td><code class="text-danger">${a.ip}</code></td>
+                    <td><span class="badge bg-secondary">${a.count}</span></td>
+                    <td><span class="severity-badge severity-${severityLabel(a.max_severity)}">${severityLabel(a.max_severity)}</span></td>
+                    <td class="text-secondary">${formatTime(a.last_seen)}</td>
+                    <td>${threat}</td>
+                </tr>
+            `;
+        }).join('');
+
+        const ctx = document.getElementById('attackerPie').getContext('2d');
+        if (attackerPieChart) attackerPieChart.destroy();
+        attackerPieChart = new Chart(ctx, {
+            type: 'doughnut',
+            data: {
+                labels: data.attackers.slice(0, 8).map(a => a.ip),
+                datasets: [{
+                    data: data.attackers.slice(0, 8).map(a => a.count),
+                    backgroundColor: ['#e94560','#fd7e14','#ffc107','#28a745','#17a2b8','#6f42c1','#d63384','#20c997'],
+                    borderWidth: 0,
+                }]
+            },
+            options: {
+                responsive: true,
+                plugins: {
+                    legend: { position:'bottom', labels:{color:'#aaa', usePointStyle:true, padding:10} }
+                }
+            }
+        });
+    });
+}
+
+function severityLabel(level) {
+    const m = {4:'critical',3:'high',2:'medium',1:'low',0:'info'};
+    return m[level] || 'info';
+}
+
+function getThreatLevel(sev) {
+    if (sev >= 4) return '<span class="badge bg-danger">EXTREME</span>';
+    if (sev >= 3) return '<span class="badge bg-warning text-dark">HIGH</span>';
+    if (sev >= 2) return '<span class="badge bg-info">MODERATE</span>';
+    return '<span class="badge bg-success">LOW</span>';
+}
+</script>
+{% endblock %}

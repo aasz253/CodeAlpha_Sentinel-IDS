@@ -1,0 +1,331 @@
+{% extends "base.html" %}
+{% block title %}Dashboard - Sentinel IDS{% endblock %}
+{% block content %}
+<div class="page-header">
+    <h2><i class="bi bi-speedometer2 me-2"></i>Security Dashboard</h2>
+    <span class="text-secondary">Real-time network threat overview</span>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-xl-3 col-md-6">
+        <div class="stat-card stat-total">
+            <div class="stat-icon"><i class="bi bi-shield-fill-check"></i></div>
+            <div class="stat-info">
+                <span class="stat-value" id="total-alerts">0</span>
+                <span class="stat-label">Total Alerts</span>
+            </div>
+        </div>
+    </div>
+    <div class="col-xl-3 col-md-6">
+        <div class="stat-card stat-critical">
+            <div class="stat-icon"><i class="bi bi-exclamation-octagon-fill"></i></div>
+            <div class="stat-info">
+                <span class="stat-value" id="critical-count">0</span>
+                <span class="stat-label">Critical / High</span>
+            </div>
+        </div>
+    </div>
+    <div class="col-xl-3 col-md-6">
+        <div class="stat-card stat-today">
+            <div class="stat-icon"><i class="bi bi-calendar-check"></i></div>
+            <div class="stat-info">
+                <span class="stat-value" id="today-alerts">0</span>
+                <span class="stat-label">Today's Alerts</span>
+            </div>
+        </div>
+    </div>
+    <div class="col-xl-3 col-md-6">
+        <div class="stat-card stat-attacker">
+            <div class="stat-icon"><i class="bi bi-person-x-fill"></i></div>
+            <div class="stat-info">
+                <span class="stat-value text-truncate" id="top-attacker-ip" style="font-size:1rem">N/A</span>
+                <span class="stat-label">Top Attacker</span>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-xl-8">
+        <div class="card chart-card h-100">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h5 class="mb-0"><i class="bi bi-graph-up me-2"></i>Alerts Timeline (24h)</h5>
+            </div>
+            <div class="card-body">
+                <canvas id="hourlyChart" height="100"></canvas>
+            </div>
+        </div>
+    </div>
+    <div class="col-xl-4">
+        <div class="card chart-card h-100">
+            <div class="card-header">
+                <h5 class="mb-0"><i class="bi bi-pie-chart-fill me-2"></i>Severity Distribution</h5>
+            </div>
+            <div class="card-body d-flex align-items-center justify-content-center">
+                <canvas id="severityChart" height="200"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-xl-6">
+        <div class="card chart-card h-100">
+            <div class="card-header">
+                <h5 class="mb-0"><i class="bi bi-bar-chart-fill me-2"></i>Top Attack Categories</h5>
+            </div>
+            <div class="card-body">
+                <canvas id="categoryChart" height="150"></canvas>
+            </div>
+        </div>
+    </div>
+    <div class="col-xl-6">
+        <div class="card chart-card h-100">
+            <div class="card-header">
+                <h5 class="mb-0"><i class="bi bi-calendar-week me-2"></i>Daily Trend (7 days)</h5>
+            </div>
+            <div class="card-body">
+                <canvas id="dailyChart" height="150"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-3">
+    <div class="col-xl-6">
+        <div class="card content-card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h5 class="mb-0"><i class="bi bi-exclamation-triangle-fill me-2 text-warning"></i>Recent Alerts</h5>
+                <a href="{{ url_for('dashboard.alerts') }}" class="btn btn-sm btn-outline-light">View All</a>
+            </div>
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-dark table-hover mb-0">
+                        <thead>
+                            <tr>
+                                <th>Severity</th>
+                                <th>Category</th>
+                                <th>Source IP</th>
+                                <th>Time</th>
+                            </tr>
+                        </thead>
+                        <tbody id="recent-alerts-table">
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-xl-6">
+        <div class="card content-card h-100">
+            <div class="card-header">
+                <h5 class="mb-0"><i class="bi bi-person-x-fill me-2 text-danger"></i>Top Attacking IPs</h5>
+            </div>
+            <div class="card-body">
+                <canvas id="attackerChart" height="200"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    loadDashboardStats();
+    loadRecentAlerts();
+    setInterval(loadDashboardStats, 15000);
+});
+
+let hourlyChart, severityChart, categoryChart, dailyChart, attackerChart;
+
+function loadDashboardStats() {
+    fetch('/api/stats')
+        .then(r => r.json())
+        .then(data => {
+            document.getElementById('total-alerts').textContent = data.total_alerts;
+            document.getElementById('today-alerts').textContent = data.today_alerts;
+            const critHigh = (data.severity.critical || 0) + (data.severity.high || 0);
+            document.getElementById('critical-count').textContent = critHigh;
+            document.getElementById('alert-badge').textContent = critHigh;
+
+            if (data.top_attacker) {
+                document.getElementById('top-attacker-ip').textContent = data.top_attacker.ip;
+            }
+
+            renderHourlyChart(data.hourly_trend);
+            renderSeverityChart(data.severity);
+            renderCategoryChart(data.categories);
+        });
+
+    fetch('/api/daily-trend?days=7')
+        .then(r => r.json())
+        .then(data => renderDailyChart(data.trend));
+
+    fetch('/api/attackers?limit=8')
+        .then(r => r.json())
+        .then(data => renderAttackerChart(data.attackers));
+}
+
+function loadRecentAlerts() {
+    fetch('/api/alerts?per_page=8')
+        .then(r => r.json())
+        .then(data => {
+            const tbody = document.getElementById('recent-alerts-table');
+            tbody.innerHTML = data.alerts.map(a => `
+                <tr>
+                    <td><span class="severity-badge severity-${a.severity_label}">${a.severity_label}</span></td>
+                    <td>${a.category || 'Other'}</td>
+                    <td><code>${a.source_ip || 'Unknown'}</code></td>
+                    <td class="text-secondary">${formatTime(a.timestamp)}</td>
+                </tr>
+            `).join('');
+        });
+}
+
+function renderHourlyChart(data) {
+    const ctx = document.getElementById('hourlyChart').getContext('2d');
+    if (hourlyChart) hourlyChart.destroy();
+    hourlyChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: data.map(d => d.hour),
+            datasets: [{
+                label: 'Alerts',
+                data: data.map(d => d.count),
+                borderColor: '#e94560',
+                backgroundColor: 'rgba(233, 69, 96, 0.1)',
+                fill: true,
+                tension: 0.4,
+                borderWidth: 2,
+                pointRadius: 2,
+                pointHoverRadius: 6,
+            }]
+        },
+        options: chartOptions('Alerts')
+    });
+}
+
+function renderSeverityChart(data) {
+    const ctx = document.getElementById('severityChart').getContext('2d');
+    if (severityChart) severityChart.destroy();
+    const labels = Object.keys(data);
+    const values = Object.values(data);
+    const colors = {
+        critical: '#dc3545', high: '#fd7e14', medium: '#ffc107',
+        low: '#28a745', info: '#17a2b8'
+    };
+    severityChart = new Chart(ctx, {
+        type: 'doughnut',
+        data: {
+            labels: labels.map(l => l.charAt(0).toUpperCase() + l.slice(1)),
+            datasets: [{
+                data: values,
+                backgroundColor: labels.map(l => colors[l] || '#6c757d'),
+                borderWidth: 0,
+            }]
+        },
+        options: {
+            responsive: true,
+            plugins: {
+                legend: { position: 'bottom', labels: { color: '#aaa', padding: 15, usePointStyle: true } }
+            }
+        }
+    });
+}
+
+function renderCategoryChart(data) {
+    const ctx = document.getElementById('categoryChart').getContext('2d');
+    if (categoryChart) categoryChart.destroy();
+    categoryChart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+            labels: data.map(d => d.category),
+            datasets: [{
+                label: 'Count',
+                data: data.map(d => d.count),
+                backgroundColor: 'rgba(233, 69, 96, 0.6)',
+                borderColor: '#e94560',
+                borderWidth: 1,
+                borderRadius: 4,
+            }]
+        },
+        options: chartOptions('Count', true)
+    });
+}
+
+function renderDailyChart(data) {
+    const ctx = document.getElementById('dailyChart').getContext('2d');
+    if (dailyChart) dailyChart.destroy();
+    dailyChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: data.map(d => d.date),
+            datasets: [{
+                label: 'Alerts',
+                data: data.map(d => d.count),
+                borderColor: '#0f3460',
+                backgroundColor: 'rgba(15, 52, 96, 0.2)',
+                fill: true,
+                tension: 0.4,
+                borderWidth: 2,
+            }]
+        },
+        options: chartOptions('Alerts')
+    });
+}
+
+function renderAttackerChart(data) {
+    const ctx = document.getElementById('attackerChart').getContext('2d');
+    if (attackerChart) attackerChart.destroy();
+    attackerChart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+            labels: data.map(d => d.ip),
+            datasets: [{
+                label: 'Attacks',
+                data: data.map(d => d.count),
+                backgroundColor: data.map(d => {
+                    if (d.max_severity >= 4) return '#dc3545';
+                    if (d.max_severity >= 3) return '#fd7e14';
+                    if (d.max_severity >= 2) return '#ffc107';
+                    return '#28a745';
+                }),
+                borderRadius: 4,
+            }]
+        },
+        options: {
+            ...chartOptions('Attacks', true),
+            indexAxis: 'y',
+        }
+    });
+}
+
+function chartOptions(label, bar = false) {
+    return {
+        responsive: true,
+        plugins: {
+            legend: { display: false },
+            tooltip: {
+                backgroundColor: 'rgba(22, 33, 62, 0.95)',
+                titleColor: '#e94560',
+                bodyColor: '#e0e0e0',
+                borderColor: 'rgba(15, 52, 96, 0.5)',
+                borderWidth: 1,
+            }
+        },
+        scales: {
+            x: {
+                grid: { color: 'rgba(255,255,255,0.05)' },
+                ticks: { color: '#888', maxRotation: 45 },
+            },
+            y: {
+                grid: { color: 'rgba(255,255,255,0.05)' },
+                ticks: { color: '#888' },
+                beginAtZero: true,
+            }
+        }
+    };
+}
+</script>
+{% endblock %}

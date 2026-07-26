@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% block title %}Attack Timeline - Sentinel IDS{% endblock %}
+{% block content %}
+<div class="page-header">
+    <h2><i class="bi bi-clock-history me-2"></i>Attack Timeline</h2>
+    <span class="text-secondary">Chronological view of all detected attacks</span>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-md-4">
+        <input type="text" class="form-control form-control-sm bg-dark text-light border-secondary" id="timeline-search" placeholder="Search timeline..." oninput="debounceTimeline()">
+    </div>
+    <div class="col-md-3">
+        <select class="form-select form-select-sm bg-dark text-light border-secondary" id="timeline-severity" onchange="loadTimeline()">
+            <option value="">All Severities</option>
+            <option value="critical">Critical</option>
+            <option value="high">High</option>
+            <option value="medium">Medium</option>
+            <option value="low">Low</option>
+        </select>
+    </div>
+    <div class="col-md-2">
+        <button class="btn btn-sm btn-danger w-100" onclick="loadTimeline()"><i class="bi bi-arrow-clockwise"></i> Refresh</button>
+    </div>
+</div>
+
+<div class="timeline-container" id="timeline-container">
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let timelineSearchTimeout;
+document.addEventListener('DOMContentLoaded', loadTimeline);
+
+function loadTimeline() {
+    const search = document.getElementById('timeline-search').value;
+    const severity = document.getElementById('timeline-severity').value;
+
+    let url = '/api/timeline?limit=100';
+    fetch(url).then(r => r.json()).then(data => {
+        let alerts = data.alerts;
+        if (severity) alerts = alerts.filter(a => a.severity_label === severity);
+        if (search) {
+            const s = search.toLowerCase();
+            alerts = alerts.filter(a =>
+                (a.message && a.message.toLowerCase().includes(s)) ||
+                (a.source_ip && a.source_ip.includes(s)) ||
+                (a.category && a.category.toLowerCase().includes(s))
+            );
+        }
+
+        const container = document.getElementById('timeline-container');
+        if (alerts.length === 0) {
+            container.innerHTML = '<div class="text-center text-secondary py-5"><i class="bi bi-inbox fs-1 d-block mb-2"></i>No alerts found</div>';
+            return;
+        }
+
+        let html = '';
+        let lastDate = '';
+        alerts.forEach((a, i) => {
+            const dateStr = formatDate(a.timestamp);
+            if (dateStr !== lastDate) {
+                html += `<div class="timeline-date-divider"><span>${dateStr}</span></div>`;
+                lastDate = dateStr;
+            }
+            const timeStr = formatTimeShort(a.timestamp);
+            const side = i % 2 === 0 ? 'left' : 'right';
+            html += `
+                <div class="timeline-item timeline-${side}">
+                    <div class="timeline-card">
+                        <div class="d-flex justify-content-between align-items-start mb-2">
+                            <span class="severity-badge severity-${a.severity_label}">${a.severity_label}</span>
+                            <span class="text-secondary small">${timeStr}</span>
+                        </div>
+                        <h6 class="mb-1">${escapeHtml(a.message || 'No message')}</h6>
+                        <div class="d-flex gap-3 text-secondary small mt-2">
+                            <span><i class="bi bi-arrow-right me-1"></i><code>${a.source_ip || 'Unknown'}</code></span>
+                            <span><i class="bi bi-arrow-left me-1"></i><code>${a.dest_ip || 'Unknown'}</code></span>
+                            <span><i class="bi bi-tag me-1"></i>${a.category || 'Other'}</span>
+                        </div>
+                        <div class="mt-2"><code class="small text-muted">${a.sid || ''}</code></div>
+                    </div>
+                </div>
+            `;
+        });
+        container.innerHTML = html;
+    });
+}
+
+function debounceTimeline() {
+    clearTimeout(timelineSearchTimeout);
+    timelineSearchTimeout = setTimeout(loadTimeline, 300);
+}
+</script>
+{% endblock %}
