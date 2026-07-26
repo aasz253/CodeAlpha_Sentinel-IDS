@@ -176,7 +176,6 @@ function debounceSearch() {
     searchTimeout = setTimeout(() => loadAlerts(1), 300);
 }
 
-const socket = io();
 socket.on('new_alert', function(data) {
     loadAlerts(1);
 });
